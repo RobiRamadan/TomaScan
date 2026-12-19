@@ -1,0 +1,1000 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#174a35" />
+  <title>TomaScan AI — Deteksi Penyakit Daun Tomat</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+
+  <style>
+    :root {
+      --forest: #174a35;
+      --leaf: #2f7d50;
+      --lime: #8ecb67;
+      --cream: #f4f7ef;
+      --paper: #fffef9;
+      --ink: #18322a;
+      --muted: #68766f;
+      --line: #dfe7dc;
+      --amber: #e4a83c;
+      --red: #b44c43;
+      --white: #ffffff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "DM Sans", sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 92% 8%, rgba(142, 203, 103, .16), transparent 21rem),
+        linear-gradient(145deg, #fbfcf8 0%, var(--cream) 100%);
+    }
+
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+
+    .topbar {
+      height: 76px;
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid rgba(23, 74, 53, .09);
+      background: rgba(255, 254, 249, .82);
+      backdrop-filter: blur(14px);
+    }
+
+    .shell {
+      width: min(1180px, calc(100% - 40px));
+      margin-inline: auto;
+    }
+
+    .topbar .shell {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      font-family: "Manrope", sans-serif;
+      font-weight: 800;
+      letter-spacing: -.02em;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 14px 14px 14px 5px;
+      color: white;
+      background: var(--forest);
+      box-shadow: 0 8px 20px rgba(23, 74, 53, .16);
+    }
+
+    .brand-mark svg { width: 25px; height: 25px; }
+
+    .model-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 38px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--white);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 0 4px rgba(228, 168, 60, .12);
+    }
+
+    .model-status.ready { color: var(--forest); border-color: #bed8c4; }
+    .model-status.ready .status-dot { background: #45a96a; box-shadow: 0 0 0 4px rgba(69, 169, 106, .12); }
+    .model-status.error { color: var(--red); border-color: #e7c1bd; }
+    .model-status.error .status-dot { background: var(--red); box-shadow: 0 0 0 4px rgba(180, 76, 67, .12); }
+
+    main { padding: 42px 0 28px; }
+
+    .intro {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: end;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 0;
+      font-family: "Manrope", sans-serif;
+      font-size: clamp(38px, 5vw, 64px);
+      line-height: .98;
+      letter-spacing: -.055em;
+    }
+
+    h1 span {
+      color: var(--leaf);
+      font-family: Georgia, serif;
+      font-style: italic;
+      font-weight: 400;
+    }
+
+    .threshold {
+      min-width: 130px;
+      padding: 12px 14px;
+      border-left: 2px solid var(--lime);
+    }
+
+    .threshold strong {
+      display: block;
+      font-family: "Manrope", sans-serif;
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .threshold span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.08fr) minmax(360px, .92fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel {
+      border: 1px solid rgba(23, 74, 53, .11);
+      border-radius: 22px;
+      background: rgba(255, 254, 249, .94);
+      box-shadow: 0 18px 50px rgba(31, 77, 52, .07);
+    }
+
+    .capture-panel { padding: 14px; }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 12px;
+      padding: 5px;
+      border-radius: 13px;
+      background: #edf2e9;
+    }
+
+    .mode-tab {
+      height: 42px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 800;
+    }
+
+    .mode-tab.active {
+      background: var(--white);
+      color: var(--forest);
+      box-shadow: 0 3px 12px rgba(23, 74, 53, .08);
+    }
+
+    .viewer {
+      position: relative;
+      height: 430px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background:
+        linear-gradient(rgba(23,74,53,.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(23,74,53,.025) 1px, transparent 1px),
+        #f7f9f4;
+      background-size: 24px 24px;
+    }
+
+    .viewer.dragging {
+      border-color: var(--leaf);
+      box-shadow: inset 0 0 0 3px rgba(47, 125, 80, .12);
+    }
+
+    #previewImage, #webcamVideo {
+      width: 100%;
+      height: 100%;
+      display: none;
+      object-fit: contain;
+      background: #edf1e8;
+    }
+
+    #webcamVideo { object-fit: cover; transform: scaleX(-1); }
+
+    .dropzone {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+
+    .dropzone-icon {
+      width: 68px;
+      height: 68px;
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+      border: 1px solid #c9d8c5;
+      border-radius: 50%;
+      color: var(--leaf);
+      background: var(--white);
+    }
+
+    .dropzone-icon svg { width: 30px; height: 30px; }
+    .dropzone h2 { margin: 0 0 6px; font-size: 18px; }
+    .dropzone p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+
+    .choose-btn, .primary-btn, .camera-btn {
+      border: 0;
+      border-radius: 10px;
+      font-weight: 800;
+      transition: transform .15s ease, background .15s ease;
+    }
+
+    .choose-btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      color: white;
+      background: var(--forest);
+    }
+
+    .choose-btn:hover, .primary-btn:hover, .camera-btn:hover { transform: translateY(-1px); }
+
+    .camera-controls {
+      display: none;
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .camera-controls.visible { display: flex; }
+
+    .camera-btn {
+      min-height: 42px;
+      padding: 9px 14px;
+      color: var(--forest);
+      background: rgba(255,255,255,.94);
+      box-shadow: 0 6px 20px rgba(23,74,53,.15);
+    }
+
+    .camera-btn.scan {
+      color: white;
+      background: var(--forest);
+    }
+
+    .action-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 2px 0;
+    }
+
+    .primary-btn {
+      flex: 1;
+      min-height: 48px;
+      padding: 10px 16px;
+      color: white;
+      background: var(--forest);
+    }
+
+    .primary-btn:disabled {
+      cursor: not-allowed;
+      opacity: .55;
+      transform: none;
+    }
+
+    .reset-btn {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: var(--muted);
+      background: white;
+    }
+
+    .reset-btn svg { width: 19px; height: 19px; }
+
+    .result-panel { overflow: hidden; }
+
+    .result-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 58px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .result-head h2 { margin: 0; font-size: 15px; }
+    .result-number { color: var(--muted); font-size: 12px; }
+
+    .result-body { padding: 18px; }
+
+    .empty-result {
+      min-height: 194px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      color: var(--muted);
+      border: 1px dashed #ccd8c8;
+      border-radius: 14px;
+      background: #fafbf7;
+    }
+
+    .empty-result svg { width: 38px; height: 38px; margin-bottom: 8px; color: #91a08f; }
+    .empty-result p { max-width: 260px; margin: 0; font-size: 14px; }
+
+    .analysis-result { display: none; }
+    .analysis-result.visible { display: block; }
+
+    .diagnosis {
+      padding: 16px;
+      border: 1px solid #c9dfcf;
+      border-radius: 14px;
+      background: #eff7f1;
+    }
+
+    .diagnosis.caution {
+      border-color: #ead8ac;
+      background: #fff8e8;
+    }
+
+    .diagnosis.error {
+      border-color: #e4c0bc;
+      background: #fff3f1;
+    }
+
+    .diagnosis-label {
+      display: block;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .diagnosis-name {
+      margin: 0;
+      font-family: "Manrope", sans-serif;
+      font-size: clamp(21px, 3vw, 28px);
+      line-height: 1.12;
+      letter-spacing: -.03em;
+    }
+
+    .confidence {
+      display: inline-flex;
+      align-items: center;
+      margin-top: 10px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      color: var(--forest);
+      background: white;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .advice {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--white);
+    }
+
+    .advice-icon {
+      width: 32px;
+      height: 32px;
+      flex: 0 0 32px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: var(--forest);
+      background: #e7f1e8;
+    }
+
+    .advice-icon svg { width: 17px; height: 17px; }
+    .advice h3 { margin: 0 0 3px; font-size: 13px; }
+    .advice p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
+
+    .probabilities { margin-top: 16px; }
+    .probabilities h3 { margin: 0 0 10px; font-size: 13px; }
+    .probability-list { display: grid; gap: 9px; }
+
+    .probability-row {
+      display: grid;
+      grid-template-columns: 1fr 46px;
+      gap: 9px;
+      align-items: center;
+    }
+
+    .probability-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+      font-size: 12px;
+    }
+
+    .bar {
+      height: 7px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #edf1ea;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0;
+      border-radius: inherit;
+      background: var(--leaf);
+      transition: width .45s ease;
+    }
+
+    .probability-row:first-child .bar-fill { background: var(--forest); }
+    .probability-value { text-align: right; font-size: 12px; font-weight: 800; }
+
+    .loading-state {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      place-items: center;
+      background: rgba(244, 247, 239, .72);
+      backdrop-filter: blur(5px);
+    }
+
+    .loading-state.visible { display: grid; }
+    .loading-card {
+      min-width: 210px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: white;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(23,74,53,.12);
+      font-weight: 800;
+    }
+
+    .spinner {
+      width: 30px;
+      height: 30px;
+      margin: 0 auto 10px;
+      border: 3px solid #dce8dd;
+      border-top-color: var(--leaf);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    footer {
+      margin-top: 26px;
+      padding: 18px 0 24px;
+      border-top: 1px solid rgba(23,74,53,.09);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    footer .shell {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    footer strong { color: var(--ink); }
+    footer p { max-width: 620px; margin: 0; }
+
+    @media (max-width: 900px) {
+      main { padding-top: 28px; }
+      .workspace { grid-template-columns: 1fr; }
+      .viewer { height: 390px; }
+      .result-panel { min-height: 0; }
+      .intro { align-items: center; }
+    }
+
+    @media (max-width: 620px) {
+      .shell { width: min(100% - 24px, 1180px); }
+      .topbar { height: 68px; }
+      .brand-mark { width: 38px; height: 38px; }
+      .brand-name { font-size: 15px; }
+      .model-status { max-width: 170px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .intro { grid-template-columns: 1fr; margin-bottom: 18px; }
+      h1 { font-size: 39px; }
+      .threshold { display: none; }
+      .viewer { height: 340px; }
+      .capture-panel { padding: 8px; }
+      .mode-tab { font-size: 13px; }
+      footer .shell { flex-direction: column; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <div class="shell">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19.8 4.1C13.2 4.4 7.8 7.1 6 11.4c-1.5 3.5.2 7 3.6 8.2 3.2 1.1 6.7-.8 7.9-4.1 1.4-3.8.9-7.9 2.3-11.4Z"/>
+            <path d="M5.2 20.2c2.4-5.1 6.2-8.8 11.4-12.1"/>
+          </svg>
+        </div>
+        <div class="brand-name">TomaScan <span style="color:var(--leaf)">AI</span></div>
+      </div>
+
+      <div id="modelStatus" class="model-status" role="status" aria-live="polite">
+        <span class="status-dot"></span>
+        <span id="statusText">Memuat model AI...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro">
+      <h1>Pindai daun, <span>kenali masalahnya.</span></h1>
+      <div class="threshold">
+        <strong>75%</strong>
+        <span>Batas keyakinan minimum</span>
+      </div>
+    </section>
+
+    <section class="workspace">
+      <div class="panel capture-panel">
+        <div class="mode-tabs" role="tablist" aria-label="Metode pemindaian">
+          <button id="uploadTab" class="mode-tab active" type="button" role="tab" aria-selected="true">Unggah foto</button>
+          <button id="cameraTab" class="mode-tab" type="button" role="tab" aria-selected="false">Gunakan kamera</button>
+        </div>
+
+        <div id="viewer" class="viewer">
+          <div id="dropzone" class="dropzone">
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="3"/>
+                <circle cx="8.5" cy="9" r="1.5"/>
+                <path d="m21 15-4.2-4.2a2 2 0 0 0-2.8 0L7 18"/>
+              </svg>
+            </div>
+            <h2>Unggah foto daun</h2>
+            <p>Seret gambar ke sini atau pilih dari perangkat</p>
+            <button id="chooseButton" class="choose-btn" type="button">Pilih gambar</button>
+          </div>
+
+          <img id="previewImage" alt="Pratinjau gambar daun tomat" />
+          <video id="webcamVideo" autoplay playsinline muted></video>
+
+          <div id="cameraControls" class="camera-controls">
+            <button id="stopCameraButton" class="camera-btn" type="button">Matikan kamera</button>
+            <button id="captureButton" class="camera-btn scan" type="button">Ambil & pindai</button>
+          </div>
+        </div>
+
+        <input id="fileInput" type="file" accept="image/*" hidden />
+
+        <div class="action-row">
+          <button id="analyzeButton" class="primary-btn" type="button" disabled>Mulai pemindaian</button>
+          <button id="resetButton" class="reset-btn" type="button" title="Atur ulang" aria-label="Atur ulang">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+              <path d="M3 3v5h5"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <aside class="panel result-panel">
+        <div class="result-head">
+          <h2>Hasil analisis</h2>
+          <span id="resultNumber" class="result-number">Belum dipindai</span>
+        </div>
+        <div class="result-body">
+          <div id="emptyResult" class="empty-result">
+            <div>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22V10"/>
+                <path d="M12 10C8 10 5 7.5 4 4c4.5-.5 8 1.5 8 6Z"/>
+                <path d="M12 14c3.5 0 6-2.2 7-5.5-4-.5-7 1.5-7 5.5Z"/>
+              </svg>
+              <p>Unggah atau ambil foto daun untuk melihat hasil deteksi.</p>
+            </div>
+          </div>
+
+          <div id="analysisResult" class="analysis-result">
+            <div id="diagnosis" class="diagnosis">
+              <span class="diagnosis-label">Hasil utama</span>
+              <h2 id="diagnosisName" class="diagnosis-name"></h2>
+              <span id="confidence" class="confidence"></span>
+            </div>
+
+            <div id="advice" class="advice">
+              <div class="advice-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M12 11v5"/>
+                  <path d="M12 8h.01"/>
+                </svg>
+              </div>
+              <div>
+                <h3>Saran penanganan</h3>
+                <p id="adviceText"></p>
+              </div>
+            </div>
+
+            <div class="probabilities">
+              <h3>Rincian probabilitas</h3>
+              <div id="probabilityList" class="probability-list"></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div id="loadingState" class="loading-state" aria-live="polite">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <span id="loadingText">Menganalisis gambar...</span>
+    </div>
+  </div>
+
+  <footer>
+    <div class="shell">
+      <strong>TomaScan AI — Deteksi Penyakit Daun Tomat</strong>
+      <p>Prototipe akademik berbasis Deep Learning Google Teachable Machine & TensorFlow.js. Hasil merupakan alat bantu awal dan tidak menggantikan diagnosis ahli pertanian. Riwayat pemindaian tidak disimpan.</p>
+    </div>
+  </footer>
+
+  <canvas id="captureCanvas" width="224" height="224" hidden></canvas>
+
+  <script>
+    const MODEL_URL = "https://teachablemachine.withgoogle.com/models/6ByyFOVKb/";
+    const CONFIDENCE_THRESHOLD = 0.75;
+
+    let model = null;
+    let cameraStream = null;
+    let activeSource = "upload";
+    let uploadedImageReady = false;
+
+    const modelStatus = document.getElementById("modelStatus");
+    const statusText = document.getElementById("statusText");
+    const uploadTab = document.getElementById("uploadTab");
+    const cameraTab = document.getElementById("cameraTab");
+    const viewer = document.getElementById("viewer");
+    const dropzone = document.getElementById("dropzone");
+    const chooseButton = document.getElementById("chooseButton");
+    const fileInput = document.getElementById("fileInput");
+    const previewImage = document.getElementById("previewImage");
+    const webcamVideo = document.getElementById("webcamVideo");
+    const cameraControls = document.getElementById("cameraControls");
+    const stopCameraButton = document.getElementById("stopCameraButton");
+    const captureButton = document.getElementById("captureButton");
+    const analyzeButton = document.getElementById("analyzeButton");
+    const resetButton = document.getElementById("resetButton");
+    const emptyResult = document.getElementById("emptyResult");
+    const analysisResult = document.getElementById("analysisResult");
+    const diagnosis = document.getElementById("diagnosis");
+    const diagnosisName = document.getElementById("diagnosisName");
+    const confidence = document.getElementById("confidence");
+    const adviceText = document.getElementById("adviceText");
+    const probabilityList = document.getElementById("probabilityList");
+    const resultNumber = document.getElementById("resultNumber");
+    const loadingState = document.getElementById("loadingState");
+    const loadingText = document.getElementById("loadingText");
+    const captureCanvas = document.getElementById("captureCanvas");
+
+    const adviceByLabel = {
+      "Tomat sehat": "Daun tampak sehat. Pertahankan penyiraman teratur, irigasi yang tidak membasahi daun, dan pemupukan seimbang.",
+      "Penyakit bercak kering": "Pangkas daun yang sangat terinfeksi, buang sisa tanaman yang jatuh, dan hindari penyiraman dari atas daun.",
+      "Penyakit busuk daun": "Pisahkan tanaman terpapar, buang bagian busuk, dan tingkatkan sirkulasi udara agar daun lebih cepat kering.",
+      "Virus keriting daun kuning": "Cabut tanaman yang terinfeksi berat agar tidak menjadi sumber virus, kendalikan kutu kebul, dan gunakan benih/bibit yang sehat.",
+      "Penyakit bercak bakteri": "Hindari bekerja saat daun basah, sterilkan alat, buang bagian terinfeksi, dan gunakan tindakan pengendalian sesuai rekomendasi ahli."
+    };
+
+    // Memuat model dan metadata Teachable Machine saat halaman dibuka.
+    async function initModel() {
+      try {
+        const modelURL = MODEL_URL + "model.json";
+        const metadataURL = MODEL_URL + "metadata.json";
+        model = await tmImage.load(modelURL, metadataURL);
+        modelStatus.className = "model-status ready";
+        statusText.textContent = "Model AI siap digunakan";
+      } catch (error) {
+        console.error("Gagal memuat model:", error);
+        modelStatus.className = "model-status error";
+        statusText.textContent = "Model AI gagal dimuat";
+        showSystemError("Model tidak dapat dimuat. Periksa koneksi internet lalu muat ulang halaman.");
+      }
+    }
+
+    function setLoading(isLoading, text = "Menganalisis gambar...") {
+      loadingText.textContent = text;
+      loadingState.classList.toggle("visible", isLoading);
+    }
+
+    function setTab(mode) {
+      activeSource = mode;
+      const isUpload = mode === "upload";
+      uploadTab.classList.toggle("active", isUpload);
+      cameraTab.classList.toggle("active", !isUpload);
+      uploadTab.setAttribute("aria-selected", String(isUpload));
+      cameraTab.setAttribute("aria-selected", String(!isUpload));
+
+      if (isUpload) {
+        stopCamera();
+        cameraControls.classList.remove("visible");
+        webcamVideo.style.display = "none";
+        if (uploadedImageReady) {
+          previewImage.style.display = "block";
+          dropzone.style.display = "none";
+        } else {
+          previewImage.style.display = "none";
+          dropzone.style.display = "flex";
+        }
+        analyzeButton.textContent = "Mulai pemindaian";
+        analyzeButton.disabled = !uploadedImageReady || !model;
+      } else {
+        previewImage.style.display = "none";
+        dropzone.style.display = "none";
+        webcamVideo.style.display = "block";
+        cameraControls.classList.add("visible");
+        analyzeButton.textContent = "Kamera belum aktif";
+        analyzeButton.disabled = true;
+        startCamera();
+      }
+    }
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith("image/")) {
+        showSystemError("Pilih file gambar dengan format yang didukung.");
+        return;
+      }
+
+      const objectUrl = window.URL.createObjectURL(file);
+      previewImage.onload = () => {
+        uploadedImageReady = true;
+        analyzeButton.disabled = !model;
+        analyzeButton.textContent = "Mulai pemindaian";
+        window.URL.revokeObjectURL(objectUrl);
+      };
+      previewImage.src = objectUrl;
+      previewImage.style.display = "block";
+      dropzone.style.display = "none";
+      stopCamera();
+    }
+
+    chooseButton.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", event => handleFile(event.target.files[0]));
+
+    ["dragenter", "dragover"].forEach(name => {
+      viewer.addEventListener(name, event => {
+        event.preventDefault();
+        if (activeSource === "upload") viewer.classList.add("dragging");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(name => {
+      viewer.addEventListener(name, event => {
+        event.preventDefault();
+        viewer.classList.remove("dragging");
+      });
+    });
+
+    viewer.addEventListener("drop", event => {
+      if (activeSource === "upload") handleFile(event.dataTransfer.files[0]);
+    });
+
+    // Menyalakan kamera belakang pada perangkat yang mendukung.
+    async function startCamera() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showCameraError("Kamera tidak didukung pada browser atau koneksi ini. Gunakan mode unggah foto.");
+        return;
+      }
+
+      try {
+        cameraStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+        webcamVideo.srcObject = cameraStream;
+        cameraControls.classList.add("visible");
+        analyzeButton.textContent = "Ambil & pindai";
+        analyzeButton.disabled = !model;
+      } catch (error) {
+        console.error("Gagal mengaktifkan kamera:", error);
+        showCameraError("Akses kamera ditolak atau kamera tidak tersedia. Izinkan akses kamera atau pilih unggah foto.");
+      }
+    }
+
+    function stopCamera() {
+      if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop());
+        cameraStream = null;
+      }
+      webcamVideo.srcObject = null;
+      if (activeSource === "upload") cameraControls.classList.remove("visible");
+    }
+
+    function showCameraError(message) {
+      diagnosisName.textContent = "Kamera belum dapat digunakan";
+      confidence.textContent = "";
+      adviceText.textContent = message;
+      diagnosis.className = "diagnosis caution";
+      emptyResult.style.display = "none";
+      analysisResult.classList.add("visible");
+      probabilityList.innerHTML = "";
+      resultNumber.textContent = "Kamera";
+    }
+
+    function showSystemError(message) {
+      diagnosisName.textContent = "Terjadi kendala";
+      confidence.textContent = "";
+      adviceText.textContent = message;
+      diagnosis.className = "diagnosis error";
+      emptyResult.style.display = "none";
+      analysisResult.classList.add("visible");
+      probabilityList.innerHTML = "";
+      resultNumber.textContent = "Perlu diperiksa";
+    }
+
+    uploadTab.addEventListener("click", () => setTab("upload"));
+    cameraTab.addEventListener("click", () => setTab("camera"));
+    stopCameraButton.addEventListener("click", () => {
+      stopCamera();
+      analyzeButton.textContent = "Kamera belum aktif";
+      analyzeButton.disabled = true;
+    });
+
+    captureButton.addEventListener("click", captureAndPredict);
+    analyzeButton.addEventListener("click", () => {
+      if (activeSource === "camera") captureAndPredict();
+      else predictImage(previewImage);
+    });
+
+    // Mengambil frame kamera, menggambarnya ke kanvas, lalu menjalankan prediksi.
+    async function captureAndPredict() {
+      if (!model) {
+        showSystemError("Model AI belum siap. Tunggu hingga status model siap.");
+        return;
+      }
+      if (!cameraStream || webcamVideo.readyState < 2) {
+        showCameraError("Kamera belum siap. Tunggu beberapa saat atau aktifkan kembali kamera.");
+        return;
+      }
+
+      const context = captureCanvas.getContext("2d");
+      context.save();
+      context.translate(captureCanvas.width, 0);
+      context.scale(-1, 1);
+      context.drawImage(webcamVideo, 0, 0, captureCanvas.width, captureCanvas.height);
+      context.restore();
+
+      const cameraImage = new Image();
+      cameraImage.src = captureCanvas.toDataURL("image/jpeg");
+      cameraImage.onload = () => predictImage(cameraImage);
+    }
+
+    async function predictImage(imageElement) {
+      if (!model) {
+        showSystemError("Model AI belum siap. Tunggu hingga pemuatan model selesai.");
+        return;
+      }
+
+      try {
+        setLoading(true);
+        analyzeButton.disabled = true;
+
+        // Prediksi menghasilkan kelas beserta probabilitasnya.
+        const predictions = await model.predict(imageElement);
+        const sorted = predictions
+          .map(item => ({ label: item.className, probability: item.probability }))
+          .sort((a, b) => b.probability - a.probability);
+
+        renderResult(sorted);
+      } catch (error) {
+        console.error("Gagal menganalisis gambar:", error);
+        showSystemError("Gambar gagal dianalisis. Coba gambar lain dengan pencahayaan yang cukup.");
+      } finally {
+        setLoading(false);
+        analyzeButton.disabled = false;
+      }
+    }
+
+    // Logika confidence threshold 75%: if-else menentukan hasil tepercaya atau ragu-ragu.
+    function renderResult(sorted) {
+      const top = sorted[0];
+      const percentage = top.probability * 100;
+      emptyResult.style.display = "none";
+      analysisResult.classList.add("visible");
+
+      if (top.probability >= CONFIDENCE_THRESHOLD) {
+        diagnosis.className = "diagnosis";
+        diagnosisName.textContent = top.label;
+        confidence.textContent = "Keyakinan " + percentage.toFixed(1) + "%";
+        adviceText.textContent = adviceByLabel[top.label] || "Amati kondisi tanaman secara rutin dan konsultasikan gejala lanjutan kepada ahli pertanian.";
+        resultNumber.textContent = "Terdeteksi";
+      } else {
+        diagnosis.className = "diagnosis caution";
+        diagnosisName.textContent = "Hasil belum meyakinkan";
+        confidence.textContent = "Keyakinan tertinggi " + percentage.toFixed(1) + "%";
+        adviceText.textContent = "Objek tidak dikenali sebagai daun tomat atau gambar kurang jelas. Silakan ambil ulang foto dengan pencahayaan yang cukup dan fokus pada daun.";
+        resultNumber.textContent = "Perlu foto ulang";
+      }
+
+      probabilityList.innerHTML = sorted.map(item => {
+        const itemPercent = item.probability * 100;
+        return `
+          <div class="probability-row">
+            <div>
+              <div class="probability-meta"><span>${escapeHtml(item.label)}</span></div>
+              <div class="bar"><div class="bar-fill" style="width:${itemPercent.toFixed(1)}%"></div></div>
+            </div>
+            <div class="probability-value">${itemPercent.toFixed(1)}%</div>
+          </div>`;
+      }).join("");
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    resetButton.addEventListener("click", () => {
+      stopCamera();
+      uploadedImageReady = false;
+      activeSource = "upload";
+      fileInput.value = "";
+      previewImage.removeAttribute("src");
+      previewImage.style.display = "none";
+      dropzone.style.display = "flex";
+      setTab("upload");
+      analyzeButton.disabled = true;
+      emptyResult.style.display = "grid";
+      analysisResult.classList.remove("visible");
+      resultNumber.textContent = "Belum dipindai";
+      probabilityList.innerHTML = "";
+    });
+
+    window.addEventListener("beforeunload", stopCamera);
+    initModel();
+  </script>
+</body>
+</html>
